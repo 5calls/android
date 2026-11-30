@@ -12,6 +12,7 @@ import org.a5calls.android.a5calls.AppSingleton
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,7 +65,7 @@ class AppUpdateUtilTest {
             assertEquals(UpdateAvailability.UPDATE_AVAILABLE, info.updateAvailability())
             assertEquals(5, info.updatePriority())
             assertTrue(info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE))
-            appUpdateUtil.onAppUpdateSuccess(info)
+            appUpdateUtil.onAppUpdateInfoTaskSuccess(info)
             updateTriggered = true
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -79,7 +80,7 @@ class AppUpdateUtilTest {
 
         val task = fakeAppUpdateManager.appUpdateInfo
         task.addOnSuccessListener { info ->
-            appUpdateUtil.onAppUpdateSuccess(info)
+            appUpdateUtil.onAppUpdateInfoTaskSuccess(info)
             assertFalse(fakeAppUpdateManager.isImmediateFlowVisible)
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -88,12 +89,11 @@ class AppUpdateUtilTest {
     @Test
     fun testOnAppUpdateSuccess_flexibleUpdateAvailable() {
         fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.FLEXIBLE)
-        fakeAppUpdateManager.setUpdatePriority(3) // >= FLEXIBLE_UPDATE_PRIORITY (2)
-        fakeAppUpdateManager.setClientVersionStalenessDays(10) // >= DAYS_FOR_FLEXIBLE_UPDATE (7)
+        fakeAppUpdateManager.setUpdatePriority(3) // >= FLEXIBLE_UPDATE_PRIORITY (3)
 
         val task = fakeAppUpdateManager.appUpdateInfo
         task.addOnSuccessListener { info ->
-            appUpdateUtil.onAppUpdateSuccess(info)
+            appUpdateUtil.onAppUpdateInfoTaskSuccess(info)
         }
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -101,13 +101,93 @@ class AppUpdateUtilTest {
     @Test
     fun testOnAppUpdateSuccess_flexibleUpdateStalenessDaysTooLow() {
         fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.FLEXIBLE)
-        fakeAppUpdateManager.setUpdatePriority(3)
+        fakeAppUpdateManager.setUpdatePriority(1)
         fakeAppUpdateManager.setClientVersionStalenessDays(3) // Less than 7
 
         val task = fakeAppUpdateManager.appUpdateInfo
         task.addOnSuccessListener { info ->
-            appUpdateUtil.onAppUpdateSuccess(info)
+            appUpdateUtil.onAppUpdateInfoTaskSuccess(info)
             assertFalse(fakeAppUpdateManager.isConfirmationDialogVisible)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testDetermineAppUpdateType_immediateWhenPriorityHigh() {
+        fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.IMMEDIATE)
+        fakeAppUpdateManager.setUpdatePriority(4)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.determineAppUpdateType(info)
+            assertEquals(AppUpdateType.IMMEDIATE, appUpdateUtil.appUpdateType)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testDetermineAppUpdateType_flexibleWhenPriorityAtLeastFlexiblePriority() {
+        fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.FLEXIBLE)
+        fakeAppUpdateManager.setUpdatePriority(3)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.determineAppUpdateType(info)
+            assertEquals(AppUpdateType.FLEXIBLE, appUpdateUtil.appUpdateType)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testDetermineAppUpdateType_flexibleWhenPriorityLowButStalenessHigh() {
+        fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.FLEXIBLE)
+        fakeAppUpdateManager.setUpdatePriority(1)
+        fakeAppUpdateManager.setClientVersionStalenessDays(7)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.determineAppUpdateType(info)
+            assertEquals(AppUpdateType.FLEXIBLE, appUpdateUtil.appUpdateType)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testDetermineAppUpdateType_nullWhenPriorityLowAndStalenessLow() {
+        fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.FLEXIBLE)
+        fakeAppUpdateManager.setUpdatePriority(1)
+        fakeAppUpdateManager.setClientVersionStalenessDays(6)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.determineAppUpdateType(info)
+            assertNull(appUpdateUtil.appUpdateType)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testDetermineAppUpdateType_nullWhenPriorityZero() {
+        fakeAppUpdateManager.setUpdateAvailable(2, AppUpdateType.FLEXIBLE)
+        fakeAppUpdateManager.setUpdatePriority(0)
+        fakeAppUpdateManager.setClientVersionStalenessDays(10)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.determineAppUpdateType(info)
+            assertNull(appUpdateUtil.appUpdateType)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testDetermineAppUpdateType_nullWhenUpdateNotAvailable() {
+        fakeAppUpdateManager.setUpdateNotAvailable()
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.determineAppUpdateType(info)
+            assertNull(appUpdateUtil.appUpdateType)
         }
         shadowOf(Looper.getMainLooper()).idle()
     }

@@ -53,6 +53,8 @@ import org.a5calls.android.a5calls.net.FiveCallsApi;
 import org.a5calls.android.a5calls.model.Issue;
 import org.a5calls.android.a5calls.util.AppUpdateUtil;
 import org.a5calls.android.a5calls.util.CustomTabsUtil;
+import org.a5calls.android.a5calls.util.SnackbarTracking;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -67,7 +69,7 @@ import static android.view.View.VISIBLE;
 /**
  * The activity which handles zip code lookup and showing the issues list.
  */
-public class MainActivity extends AppCompatActivity implements IssuesAdapter.Callback {
+public class MainActivity extends AppCompatActivity implements IssuesAdapter.Callback, SnackbarTracking {
     private static final String TAG = "MainActivity";
     private static final int ISSUE_DETAIL_REQUEST = 1;
     public static final int NOTIFICATION_REQUEST = 2;
@@ -886,6 +888,15 @@ public class MainActivity extends AppCompatActivity implements IssuesAdapter.Cal
             }
         });
         mSnackbar.show();
+    }
+
+    @Override
+    public @Nullable Snackbar constructSnackbar(int messageResource, int duration, boolean shouldDismissOthers) {
+        if (shouldDismissOthers || null == mSnackbar) {
+            constructSnackbar(messageResource, duration);
+            return mSnackbar;
+        }
+        return null;
     }
 
     private void constructSnackbar(int message, int length) {

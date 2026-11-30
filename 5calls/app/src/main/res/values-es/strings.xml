@@ -747,7 +747,7 @@
     <!-- Snackbar text for an updated having been downloaded [CHAR_LIMIT=50 -->
     <string name="an_update_has_just_been_downloaded">Se acaba de descargar una actualización.</string>
     <!-- Snackbar button action text for an updated having been downloaded [CHAR_LIMIT=10 -->
-    <string name="app_update_download_restart_action">REANUDAR</string>
+    <string name="app_update_download_restart_action">REINICIAR</string>
     <!-- Snackbar text for an update failing to download [CHAR_LIMIT=50 -->
     <string name="unable_to_download_update">No se puede descargar la actualización.</string>
     <!-- Snackbar button action text for an update failing to download [CHAR_LIMIT=50 -->

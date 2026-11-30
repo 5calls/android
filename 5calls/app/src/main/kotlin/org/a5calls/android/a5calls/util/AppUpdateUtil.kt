@@ -21,6 +21,7 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import org.a5calls.android.a5calls.AppSingleton
+import org.a5calls.android.a5calls.BuildConfig
 import org.a5calls.android.a5calls.R
 
 class AppUpdateUtil(
@@ -29,10 +30,11 @@ class AppUpdateUtil(
     private val applicationContext = activity.applicationContext
     private var installStateUpdatedListener: InstallStateUpdatedListener? = null
     private val appUpdateManager = getAppUpdateManager()
+    var appUpdateType: Int? = null
 
     private fun getAppUpdateManager(): AppUpdateManager {
         val aum = AppSingleton.getInstance(applicationContext).getAppUpdateManager(activity)
-        if (APP_UPDATE_DEBUG_MODE && aum is FakeAppUpdateManager) {
+        if (BuildConfig.DEBUG && APP_UPDATE_DEBUG_MODE && aum is FakeAppUpdateManager) {
             val fakeAUM: FakeAppUpdateManager = aum
             val packageInfo = applicationContext.packageManager.getPackageInfo(
                 applicationContext.packageName,
@@ -62,8 +64,6 @@ class AppUpdateUtil(
             // handle callback
             if (result.resultCode != RESULT_OK) {
                 Log.e(TAG, "Update flow failed! Result code: ${result.resultCode}")
-                // If the update is canceled or fails,
-                // you can request to start the update again.
             }
         }
 
@@ -72,7 +72,7 @@ class AppUpdateUtil(
         val appUpdateInfoTask = appUpdateManager.appUpdateInfo
         // Checks that the platform will allow the specified type of update.
         appUpdateInfoTask.addOnSuccessListener(activity) { appUpdateInfo ->
-            onAppUpdateSuccess(appUpdateInfo)
+            onAppUpdateInfoTaskSuccess(appUpdateInfo)
         }.addOnFailureListener(activity) { e ->
             Log.w(TAG, "appUpdateInfoTask Failed: $e")
         }.addOnCanceledListener(activity) {
@@ -83,7 +83,7 @@ class AppUpdateUtil(
     }
 
     @VisibleForTesting
-    fun onAppUpdateSuccess(
+    fun onAppUpdateInfoTaskSuccess(
         appUpdateInfo: AppUpdateInfo
     ) {
         Log.i(
@@ -98,21 +98,26 @@ class AppUpdateUtil(
             popupSnackbarForCompleteUpdate()
             return
         }
-        var appUpdateType: Int? = null
         if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
-            if ((appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE))
-                && (appUpdateInfo.updatePriority() >= IMMEDIATE_UPDATE_PRIORITY)
-            ) {
-                appUpdateType = AppUpdateType.IMMEDIATE
-            } else if ((appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE))
-                && (appUpdateInfo.updatePriority() >= FLEXIBLE_UPDATE_PRIORITY)
-                && ((appUpdateInfo.clientVersionStalenessDays() ?: -1) >= DAYS_FOR_FLEXIBLE_UPDATE)
-            ) {
-                appUpdateType = AppUpdateType.FLEXIBLE
-            }
+            determineAppUpdateType(appUpdateInfo)
             appUpdateType?.let {
-                startUpdate(appUpdateInfo, appUpdateType)
+                startUpdate(appUpdateInfo, appUpdateType!!)
             }
+        }
+    }
+
+    @VisibleForTesting
+    fun determineAppUpdateType(appUpdateInfo: AppUpdateInfo) {
+        if ((appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE))
+            && (appUpdateInfo.updatePriority() >= IMMEDIATE_UPDATE_PRIORITY)
+        ) {
+            appUpdateType = AppUpdateType.IMMEDIATE
+        } else if ((appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE))
+            && ((appUpdateInfo.updatePriority() >= FLEXIBLE_UPDATE_PRIORITY) ||
+                    (appUpdateInfo.updatePriority() > 0 && ((appUpdateInfo.clientVersionStalenessDays()
+                        ?: -1) >= DAYS_FOR_FLEXIBLE_UPDATE)))
+        ) {
+            appUpdateType = AppUpdateType.FLEXIBLE
         }
     }
 
@@ -134,21 +139,7 @@ class AppUpdateUtil(
                     AppUpdateOptions.newBuilder(appUpdateType).build()
                 )
             ) {
-                // This is only useful for faking FLEXIBLE flow
-                if (APP_UPDATE_DEBUG_MODE && appUpdateManager is FakeAppUpdateManager) {
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        Log.d(
-                            TAG,
-                            "Debugging update flow:"
-                                    + " ${appUpdateManager.isImmediateFlowVisible}"
-                                    + "/${appUpdateManager.isConfirmationDialogVisible}"
-                        )
-                        appUpdateManager.userAcceptsUpdate()
-                        appUpdateManager.downloadStarts()
-                        appUpdateManager.downloadCompletes()
-                        Log.d(TAG, "${appUpdateManager.isInstallSplashScreenVisible}")
-                    }, 5000L)
-                }
+                maybeFakeFlexibleFlow()
             } else {
                 Log.w(TAG, "startUpdateFlowForResult failed")
             }
@@ -157,10 +148,27 @@ class AppUpdateUtil(
         }
     }
 
+    // This is only useful for faking FLEXIBLE flow
+    private fun maybeFakeFlexibleFlow() {
+        if (BuildConfig.DEBUG && APP_UPDATE_DEBUG_MODE && appUpdateManager is FakeAppUpdateManager) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                Log.d(
+                    TAG,
+                    "Debugging update flow:"
+                            + " ${appUpdateManager.isImmediateFlowVisible}"
+                            + "/${appUpdateManager.isConfirmationDialogVisible}"
+                )
+                appUpdateManager.userAcceptsUpdate()
+                appUpdateManager.downloadStarts()
+                appUpdateManager.downloadCompletes()
+                Log.d(TAG, "${appUpdateManager.isInstallSplashScreenVisible}")
+            }, 5000L)
+        }
+    }
+
     private fun installStateUpdatedListener(): InstallStateUpdatedListener =
         InstallStateUpdatedListener { state ->
             Log.d(TAG, "InstallStateUpdatedListener state = $state")
-            // (Optional) Provide a download progress bar.
             if (state.installStatus() == InstallStatus.DOWNLOADING) {
                 val bytesDownloaded = state.bytesDownloaded()
                 val totalBytesToDownload = state.totalBytesToDownload()
@@ -168,7 +176,6 @@ class AppUpdateUtil(
                     TAG,
                     "InstallStateUpdatedListener bytesDownloaded = $bytesDownloaded, totalBytesToDownload = $totalBytesToDownload"
                 )
-                // Could show update progress bar.
             } else {
                 val parameters = HashMap<String, String>()
                 parameters["state"] = state.toString()
@@ -184,30 +191,36 @@ class AppUpdateUtil(
         }
 
     private fun popupSnackbarForCompleteUpdate() {
-        Snackbar.make(
-            activity.findViewById(R.id.activity_main),
-            applicationContext.getString(R.string.an_update_has_just_been_downloaded),
-            Snackbar.LENGTH_INDEFINITE
-        ).apply {
-            setAction(applicationContext.getString(R.string.app_update_download_restart_action))
-            {
-                appUpdateManager.completeUpdate()
+        if (activity is SnackbarTracking) {
+            val aSnackbar = activity.constructSnackbar(
+                R.string.an_update_has_just_been_downloaded,
+                Snackbar.LENGTH_INDEFINITE,
+                (appUpdateType == AppUpdateType.IMMEDIATE)
+            )
+            aSnackbar?.apply {
+                setAction(applicationContext.getString(R.string.app_update_download_restart_action))
+                {
+                    appUpdateManager.completeUpdate()
+                }
+                show()
             }
-            show()
         }
     }
 
     private fun popupSnackbarForRetryUpdate() {
-        Snackbar.make(
-            activity.findViewById(R.id.activity_main),
-            applicationContext.getString(R.string.unable_to_download_update),
-            Snackbar.LENGTH_INDEFINITE
-        ).apply {
-            setAction(context.getString(R.string.app_update_download_failed_retry_action))
-            {
-                checkInAppUpdate()
+        if (activity is SnackbarTracking) {
+            val aSnackbar = activity.constructSnackbar(
+                R.string.unable_to_download_update,
+                Snackbar.LENGTH_INDEFINITE,
+                (appUpdateType == AppUpdateType.IMMEDIATE)
+            )
+            aSnackbar?.apply {
+                setAction(context.getString(R.string.app_update_download_failed_retry_action))
+                {
+                    checkInAppUpdate()
+                }
+                show()
             }
-            show()
         }
     }
 
@@ -240,7 +253,7 @@ class AppUpdateUtil(
     companion object {
         private const val TAG = "AppUpdateUtil"
         private const val DAYS_FOR_FLEXIBLE_UPDATE = 7
-        private const val FLEXIBLE_UPDATE_PRIORITY = 2
+        private const val FLEXIBLE_UPDATE_PRIORITY = 3
         private const val IMMEDIATE_UPDATE_PRIORITY = 4
 
         // Set this to true if you want to debug App Updating
