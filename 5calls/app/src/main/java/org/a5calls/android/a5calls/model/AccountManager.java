@@ -47,6 +47,7 @@ public enum AccountManager {
     private static final String KEY_PLACEHOLDER_CALLED = "prefsKeyPlaceholderCalled";
     public static final String KEY_SHOW_PLACEHOLDER_CALLED = "prefsKeyShowPlaceholderIssue";
     public static final String KEY_ENABLE_UNDO = "prefsKeyEnableUndo";
+    private static final String KEY_APP_UPDATE_VERSION_PROMPTED = "prefsAppUpdateVersionPrompted";
 
     // Default to 11 am.
     public static final int DEFAULT_REMINDER_MINUTES = 60 * 11;
@@ -267,6 +268,14 @@ public enum AccountManager {
 
     public boolean getEnableUndo(Context context) {
         return getSharedPrefs(context).getBoolean(KEY_ENABLE_UNDO, true);
+    }
+
+    public int getAppUpdateVersionPrompted(Context context) {
+        return getSharedPrefs(context).getInt(KEY_APP_UPDATE_VERSION_PROMPTED, 0);
+    }
+
+    public void setAppUpdateVersionPrompted(Context context, int appUpdateVersion) {
+        getSharedPrefs(context).edit().putInt(KEY_APP_UPDATE_VERSION_PROMPTED, appUpdateVersion).apply();
     }
 
     private SharedPreferences getSharedPrefs(Context context) {

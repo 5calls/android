@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.play.core.appupdate.testing.FakeAppUpdateManager
 import com.google.android.play.core.install.model.AppUpdateType
 import org.a5calls.android.a5calls.AppSingleton
+import org.a5calls.android.a5calls.model.AccountManager
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,6 +28,8 @@ class MainActivityAppUpdateTest : MainActivityBaseTest() {
     override fun setUp() {
         super.setUp()
         setupMockRequestQueue()
+        val context = InstrumentationRegistry.getInstrumentation().getTargetContext()
+        AccountManager.Instance.setAppUpdateVersionPrompted(context,0)
     }
 
     @After

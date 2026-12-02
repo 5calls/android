@@ -23,6 +23,7 @@ import com.google.android.play.core.install.model.UpdateAvailability
 import org.a5calls.android.a5calls.AppSingleton
 import org.a5calls.android.a5calls.BuildConfig
 import org.a5calls.android.a5calls.R
+import org.a5calls.android.a5calls.model.AccountManager
 
 class AppUpdateUtil(
     private val activity: AppCompatActivity,
@@ -31,6 +32,7 @@ class AppUpdateUtil(
     private var installStateUpdatedListener: InstallStateUpdatedListener? = null
     private val appUpdateManager = getAppUpdateManager()
     var appUpdateType: Int? = null
+    private val accountManager = AccountManager.Instance
 
     private fun getAppUpdateManager(): AppUpdateManager {
         val aum = AppSingleton.getInstance(applicationContext).getAppUpdateManager(activity)
@@ -101,9 +103,17 @@ class AppUpdateUtil(
         if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
             determineAppUpdateType(appUpdateInfo)
             appUpdateType?.let {
-                startUpdate(appUpdateInfo, appUpdateType!!)
+                if (!suppressUpdatePrompt(appUpdateInfo.availableVersionCode())) {
+                    startUpdate(appUpdateInfo, appUpdateType!!)
+                }
             }
         }
+    }
+
+    @VisibleForTesting
+    fun suppressUpdatePrompt(availableVersionCode: Int): Boolean {
+        val storedMinutes = accountManager.getAppUpdateVersionPrompted(activity)
+        return storedMinutes == availableVersionCode
     }
 
     @VisibleForTesting
@@ -139,6 +149,7 @@ class AppUpdateUtil(
                     AppUpdateOptions.newBuilder(appUpdateType).build()
                 )
             ) {
+                recordUpdatePrompt(appUpdateInfo.availableVersionCode())
                 maybeFakeFlexibleFlow()
             } else {
                 Log.w(TAG, "startUpdateFlowForResult failed")
@@ -146,6 +157,11 @@ class AppUpdateUtil(
         } catch (e: Exception) {
             Log.e(TAG, "startUpdateFlowForResult: Failed to start update flow", e)
         }
+    }
+
+    @VisibleForTesting
+    fun recordUpdatePrompt(availableVersionCode: Int) {
+        accountManager.setAppUpdateVersionPrompted(activity, availableVersionCode)
     }
 
     // This is only useful for faking FLEXIBLE flow

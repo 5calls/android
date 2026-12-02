@@ -9,6 +9,7 @@ import com.google.android.play.core.appupdate.testing.FakeAppUpdateManager
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
 import org.a5calls.android.a5calls.AppSingleton
+import org.a5calls.android.a5calls.model.AccountManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,6 +33,7 @@ class AppUpdateUtilTest {
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        AccountManager.Instance.setAppUpdateVersionPrompted(context, 0)
         activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().get()
         fakeAppUpdateManager = FakeAppUpdateManager(context)
         AppSingleton.getInstance(context).setAppUpdateManager(fakeAppUpdateManager)
@@ -41,6 +43,7 @@ class AppUpdateUtilTest {
     @After
     fun tearDown() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        AccountManager.Instance.setAppUpdateVersionPrompted(context, 0)
         AppSingleton.getInstance(context).setAppUpdateManager(null)
     }
 
@@ -188,6 +191,59 @@ class AppUpdateUtilTest {
         task.addOnSuccessListener { info ->
             appUpdateUtil.determineAppUpdateType(info)
             assertNull(appUpdateUtil.appUpdateType)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testRecordUpdatePrompt_savesVersionCodeToPreferences() {
+        appUpdateUtil.recordUpdatePrompt(105)
+        assertEquals(105, AccountManager.Instance.getAppUpdateVersionPrompted(activity))
+        assertTrue(appUpdateUtil.suppressUpdatePrompt(105))
+    }
+
+    @Test
+    fun testSuppressUpdatePrompt_returnsFalseWhenNotPrompted() {
+        assertFalse(appUpdateUtil.suppressUpdatePrompt(100))
+    }
+
+    @Test
+    fun testSuppressUpdatePrompt_returnsTrueWhenSameVersionPrompted() {
+        AccountManager.Instance.setAppUpdateVersionPrompted(activity, 200)
+        assertTrue(appUpdateUtil.suppressUpdatePrompt(200))
+    }
+
+    @Test
+    fun testSuppressUpdatePrompt_returnsFalseWhenDifferentVersionPrompted() {
+        AccountManager.Instance.setAppUpdateVersionPrompted(activity, 100)
+        assertFalse(appUpdateUtil.suppressUpdatePrompt(200))
+    }
+
+    @Test
+    fun testOnAppUpdateInfoTaskSuccess_suppressesUpdateWhenAlreadyPrompted() {
+        fakeAppUpdateManager.setUpdateAvailable(200, AppUpdateType.FLEXIBLE)
+        fakeAppUpdateManager.setUpdatePriority(3)
+        AccountManager.Instance.setAppUpdateVersionPrompted(activity, 200)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.onAppUpdateInfoTaskSuccess(info)
+            assertFalse(fakeAppUpdateManager.isConfirmationDialogVisible)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun testOnAppUpdateInfoTaskSuccess_triggersUpdateAndRecordsVersionWhenNotPrompted() {
+        fakeAppUpdateManager.setUpdateAvailable(200, AppUpdateType.FLEXIBLE)
+        fakeAppUpdateManager.setUpdatePriority(3)
+        AccountManager.Instance.setAppUpdateVersionPrompted(activity, 199)
+
+        val task = fakeAppUpdateManager.appUpdateInfo
+        task.addOnSuccessListener { info ->
+            appUpdateUtil.onAppUpdateInfoTaskSuccess(info)
+            assertTrue(fakeAppUpdateManager.isConfirmationDialogVisible)
+            assertEquals(200, AccountManager.Instance.getAppUpdateVersionPrompted(activity))
         }
         shadowOf(Looper.getMainLooper()).idle()
     }
