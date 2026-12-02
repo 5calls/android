@@ -102,6 +102,8 @@ configurations.configureEach {
     // Push notifications, sent by our own api
     implementation 'com.google.firebase:firebase-messaging'
 
+    implementation 'com.google.android.play:app-update:2.1.0'
+
     // Plausible
     implementation 'com.github.OneBusAway:plausible-android-sdk:3.3'
 
